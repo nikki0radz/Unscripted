@@ -49,6 +49,15 @@ class ReleaseChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release.prepare(0)
 
+    def test_candidate_is_newer_than_local_release_and_stable_feed(self):
+        (self.root / 'android/AndroidManifest.xml').write_text('<manifest android:versionCode="21" android:versionName="1.0.20"/>')
+        with patch.object(release, 'ROOT', self.root), patch.dict(os.environ, GITHUB_OUTPUT=str(self.root / 'out')):
+            release.prepare(7)
+            self.assertIn('versionCode="28"', (self.root / 'android/AndroidManifest.xml').read_text())
+            (self.root / 'app-update.json').write_text(json.dumps(dict(self.feed, versionCode=30)))
+            release.prepare(8)
+            self.assertIn('versionCode="38"', (self.root / 'android/AndroidManifest.xml').read_text())
+
     def test_signature_package_and_tamper_checks(self):
         with patch.object(release, 'run', side_effect=self.command):
             release.validate(self.feed, self.apk, Path('/sdk'))

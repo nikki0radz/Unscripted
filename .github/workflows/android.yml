@@ -33,6 +33,7 @@ jobs:
       - run: node tests/written-thought.cjs
       - run: node tests/summary-corrections.cjs
       - run: node tests/recording-player.cjs
+      - run: node tests/recording.cjs
       - run: node tests/backup-import.cjs
       - run: node tests/recording-export.cjs
       - run: node tests/cloud-backup.cjs

@@ -279,7 +279,7 @@
       const part = { type: "recording", id: uid(), createdAt: new Date().toISOString(), clips: [] };
       entry.parts.push(part); await saveEntry(entry); await refreshEntries();
       const recording = { entryId: entry.id, partId: part.id, stream, recorder: null, mime: supportedMime(), paused: false, closing: false, saving: false, totalMs: 0, clipStarted: 0, ticker: null, rotation: null };
-      state.recording = recording;showFinishConfirmation(false);
+      state.recording = recording;
       $("recordTarget").textContent = entry.parts.length === 1 ? "A new entry" : "Adding to “" + entry.title + "”";
       $("recorderSheet").hidden = false;
       $("recordTimer").textContent="00:00"; startClip(recording); updateRecorderUI(); startRecordingMeter(recording);
@@ -347,8 +347,7 @@
     $("pauseRecording").textContent = rec.paused ? "▶ Resume" : "Ⅱ Pause";
     $("pauseRecording").disabled = rec.saving || rec.closing;
     $("finishRecording").disabled = rec.closing;
-    $("confirmFinishRecording").disabled=rec.closing;
-    $("continueRecording").disabled=rec.closing;
+    $("finishRecording").textContent = rec.closing ? "Saving…" : "Finish & save";
   }
   function togglePause() {
     if(window.UnscriptedNative&&state.recording?.native){const rec=state.recording;try{window.UnscriptedNative.command(rec.paused?'resume':'pause');rec.paused=!rec.paused;updateRecorderUI();window.UnscriptedNative.sync();}catch(e){showToast(e.message);}return;}
@@ -357,16 +356,8 @@
     else { rec.paused = true; if (rec.recorder?.state === "recording") flushClip(rec); }
     updateRecorderUI();
   }
-  function showFinishConfirmation(visible) {
-    $("finishRecordingConfirmation").hidden=!visible;$("finishRecording").hidden=visible;
-    $("finishRecording").setAttribute?.("aria-expanded",String(visible));
-    if(visible)$("continueRecording").focus?.();else $("finishRecording").focus?.();
-  }
-  function requestFinishRecording() {if(!state.recording||state.recording.closing)return;showFinishConfirmation(true);}
-  function keepRecording() {showFinishConfirmation(false);}
-  function confirmFinishRecording() {if(!state.recording||state.recording.closing)return;showFinishConfirmation(false);stopRecording();}
   function stopRecording() {
-    if(window.UnscriptedNative&&state.recording?.native){const rec=state.recording;if(rec.closing)return;rec.closing=true;updateRecorderUI();Promise.resolve(rec.nativeStarting).then(()=>window.UnscriptedNative.finish()).then(()=>finishRecordingSession(rec)).catch(e=>{rec.closing=false;showToast(e.message);});return;}
+    if(window.UnscriptedNative&&state.recording?.native){const rec=state.recording;if(rec.closing)return;rec.closing=true;updateRecorderUI();Promise.resolve(rec.nativeStarting).then(()=>window.UnscriptedNative.finish()).then(()=>finishRecordingSession(rec)).catch(e=>{rec.closing=false;updateRecorderUI();showToast(e.message);});return;}
     const rec = state.recording; if (!rec || rec.closing) return;
     rec.closing = true;
     if (rec.recorder?.state === "recording") flushClip(rec);
@@ -959,7 +950,7 @@
     $("homeLogo").onclick=()=>switchView("home");$("navLibrary").onclick=()=>switchView("home");$("navAsk").onclick=()=>switchView("ask");$("settingsButton").onclick=()=>switchView("settings");$("settingsBack").onclick=()=>switchView("home");$("entryBack").onclick=()=>switchView("home");
     $("libraryKind").onchange=()=>{state.libraryKind=$("libraryKind").value;searchRevision++;semanticResults=null;renderHome();};$("startNewButton").onclick=()=>startRecording(null);$("writeNewButton").onclick=()=>writeThought(null);$("navRecord").onclick=()=>startRecording(null);$("continueLastButton").onclick=()=>{if(state.entries[0])startRecording(state.entries[0].id);};$("searchInput").oninput=()=>{searchRevision++;semanticResults=null;renderHome();};
     $("cancelRecordingButton").onclick=requestCancelRecording;$("keepRecordingButton").onclick=()=>{$("cancelRecordingModal").hidden=true;};$("confirmCancelRecording").onclick=cancelRecording;
-    $("pauseRecording").onclick=togglePause;$("finishRecording").onclick=requestFinishRecording;$("continueRecording").onclick=keepRecording;$("confirmFinishRecording").onclick=confirmFinishRecording;
+    $("pauseRecording").onclick=togglePause;$("finishRecording").onclick=stopRecording;
     $("addToEntryButton").onclick=openChoice;$("choiceClose").onclick=closeChoice;$("choiceRecord").onclick=()=>{const id=state.selected;closeChoice();startRecording(id);};$("choiceWrite").onclick=()=>{const id=state.selected;closeChoice();writeThought(id);};$("addNoteButton").onclick=()=>writeThought(state.selected);
     $("editTitleButton").onclick=()=>{const entry=currentEntry();if(entry)openEditor("Give it a title",entry.title,async value=>{entry.title=value||"Untitled thought";entry.titleEdited=true;await saveEntry(entry);await refreshEntries();renderEntry();});};
     $("editSummaryButton").onclick=()=>{const entry=currentEntry();if(entry)openEditor("Edit summary",entry.summary||"",async value=>{entry.summary=value;entry.summaryEdited=true;await saveEntry(entry);await refreshEntries();renderEntry();});};
@@ -1003,7 +994,7 @@
   function nativeStatus(s){
     if(s.active&&s.metadata&&!s.metadata.simple&&!state.recording){
       const m=s.metadata;state.recording={entryId:m.entryId,partId:m.partId,native:true,stream:{getTracks:()=>[]},recorder:{state:"recording"},paused:!!s.paused,totalMs:s.totalMs||0,clipStarted:0};
-      showFinishConfirmation(false);$("recordTarget").textContent="Your Android recording";$("recorderSheet").hidden=false;
+      $("recordTarget").textContent="Your Android recording";$("recorderSheet").hidden=false;
       state.recording.ticker=setInterval(updateRecorderUI,500);startRecordingMeter(state.recording);
     }
     if(state.recording?.native){state.recording.paused=!!s.paused;state.recording.totalMs=s.totalMs||state.recording.totalMs;updateRecorderUI();if(s.error&&!s.active&&!state.recording.closing){const rec=state.recording;rec.closing=true;showToast(s.error);finishRecordingSession(rec);}}

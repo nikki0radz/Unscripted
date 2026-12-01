@@ -63,9 +63,10 @@ for the same candidate; it resumes without a new build or duplicate commit. A ne
 stable version cannot be replaced by an older candidate. Do not edit release assets.
 
 Version codes are allocated from this workflow's monotonically increasing run number
-plus the existing baseline of 13. The display version is `1.0.<code minus 1>`.
-Skipped numbers are normal. Do not reset the offset or manually bump manifests for
-automated builds. Version changes happen in the build checkout, not the source tree;
+plus the highest baseline from the stable feed, source manifest or original code 13.
+This keeps candidates newer than locally published APKs as well as the stable feed.
+The display version is `1.0.<code minus 1>`. Skipped numbers are normal. Do not
+manually bump manifests for automated builds. Version changes happen in the build checkout, not the source tree;
 the candidate feed records the installed version. Existing releases remain available.
 
 ## Validation and limits

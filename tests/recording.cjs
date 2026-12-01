@@ -9,7 +9,7 @@ document:{getElementById:element},navigator:{mediaDevices:{getUserMedia:async()=
 localStorage:{getItem:()=>null},sessionStorage:{getItem:()=>null},
 window:{MediaRecorder:Recorder,indexedDB:{},dispatchEvent(){}}};
 let source=fs.readFileSync("app.js","utf8");
-source=source.replace("  init();", '  state.db = globalThis.fixtureDb; showToast=message=>{globalThis.lastToast=message};openEntry=id=>{state.selected=id};switchView=view=>{state.view=view};activeAI=()=>false;globalThis.testRecording={state,startRecording,requestFinishRecording,keepRecording,confirmFinishRecording,togglePause,startClip,flushClip,cancelRecording,updateRecorderUI,saveInterview,savePerspective,searchMatches,chooseAskSources,allClips};');
+source=source.replace("  init();", '  state.db = globalThis.fixtureDb; showToast=message=>{globalThis.lastToast=message};openEntry=id=>{state.selected=id};switchView=view=>{state.view=view};activeAI=()=>false;globalThis.testRecording={state,startRecording,stopRecording,togglePause,startClip,flushClip,cancelRecording,updateRecorderUI,saveInterview,savePerspective,searchMatches,chooseAskSources,allClips};');
 context.fixtureDb=db;
 vm.runInNewContext(source,context);
 const T=context.testRecording;
@@ -45,12 +45,23 @@ const T=context.testRecording;
  const reflected=entries.get("entry"),part=reflected.parts.at(-1);assert.equal(part.reflectionAnswer,true);assert.equal(part.parentQuestionId,"q1","added thought remains linked to its original question");assert.equal(part.type,"note");assert(T.searchMatches(reflected,"more confident"));assert(T.chooseAskSources("confident").sources.some(x=>x.text.includes("more confident")));assert(T.allClips(reflected).some(x=>x.id===part.clips[0].id));assert(audios.has(part.clips[0].id));
  const count=audios.size;await assert.rejects(T.savePerspective("missing",{question:"Question?",answer:"Answer",audio:[{blob:new Blob(["discard"]),duration:10}]}));assert.equal(audios.size,count,"missing entry never leaves orphan audio");
  await assert.rejects(T.savePerspective("entry",{question:"Question?",answer:"",audio:[]}));
- // Finishing must require a deliberate second action and preserve paused state on cancellation.
+ // A single finish action stops capture and saves, including paused/in-flight clips.
  T.state.entries=structuredClone([...entries.values()]);await T.startRecording("entry");
- const guarded=T.state.recording;T.requestFinishRecording();assert.equal(guarded.recorder.state,"recording");assert(!guarded.closing);assert.equal(element("finishRecordingConfirmation").hidden,false);
- T.keepRecording();assert.equal(guarded.recorder.state,"recording");assert.equal(element("finishRecordingConfirmation").hidden,true);
- T.togglePause();await stopTask;assert(guarded.paused);T.requestFinishRecording();T.keepRecording();assert(guarded.paused,"keep recording preserves an existing pause");
- T.requestFinishRecording();T.confirmFinishRecording();await new Promise(resolve=>setImmediate(resolve));assert.equal(T.state.recording,null,"only the confirmed action finishes the session");
- await T.startRecording("entry");assert.equal(element("finishRecordingConfirmation").hidden,true,"new recording resets confirmation");T.cancelRecording();await stopTask;
- console.log("Passed: initial timer, cancelling new/continued recordings, autosaved clip deletion and cancellation during an in-flight save.");
+ const active=T.state.recording,activePart=active.partId;
+ T.stopRecording();T.stopRecording();assert.equal(active.recorder.state,"inactive","first action stops the microphone recorder immediately");assert(active.closing);assert.equal(element("finishRecording").disabled,true);assert.equal(element("finishRecording").textContent,"Saving…");
+ await stopTask;assert.equal(T.state.recording,null);assert.equal(entries.get("entry").parts.find(p=>p.id===activePart).clips.length,1,"double tap saves one clip");
+ await T.startRecording("entry");const paused=T.state.recording,pausedPart=paused.partId;
+ assert.equal(element("finishRecording").textContent,"Finish & save");assert.equal(element("finishRecording").disabled,false);
+ T.togglePause();await stopTask;assert(paused.paused);const savedClips=entries.get("entry").parts.find(p=>p.id===pausedPart).clips.length;
+ T.stopRecording();await new Promise(resolve=>setImmediate(resolve));assert.equal(T.state.recording,null);assert.equal(entries.get("entry").parts.find(p=>p.id===pausedPart).clips.length,savedClips,"finishing while paused does not add a clip");
+ await T.startRecording("entry");const saving=T.state.recording;T.flushClip(saving);T.stopRecording();await stopTask;assert.equal(T.state.recording,null,"finish during autosave waits for that clip and never restarts capture");
+ // The Android path waits for native startup and acknowledges its final saved clip.
+ let finishCalls=0,releaseStart,releaseFinish,failFinish=false;
+ context.window.UnscriptedNative={status:()=>({totalMs:22000}),finish:()=>{finishCalls++;return failFinish?Promise.reject(Error("Still saving audio")):new Promise(resolve=>releaseFinish=resolve)}};
+ const native={native:true,entryId:"entry",partId:"native",stream:{getTracks:()=>[]},recorder:{state:"recording"},totalMs:22000,nativeStarting:new Promise(resolve=>releaseStart=resolve)};
+ T.state.recording=native;T.stopRecording();T.stopRecording();assert(native.closing);assert.equal(finishCalls,0,"wait for an in-flight native start");releaseStart();await new Promise(resolve=>setImmediate(resolve));assert.equal(finishCalls,1);assert.equal(T.state.recording,native,"keep recorder visible until native audio is saved");releaseFinish();await new Promise(resolve=>setImmediate(resolve));await new Promise(resolve=>setImmediate(resolve));assert.equal(T.state.recording,null);
+ failFinish=true;T.state.recording={...native,closing:false,finishing:false,nativeStarting:Promise.resolve()};T.stopRecording();await new Promise(resolve=>setImmediate(resolve));assert.equal(T.state.recording.closing,false);assert.equal(element("finishRecording").disabled,false,"failed native save can be retried");assert.match(context.lastToast,/Still saving audio/);
+ failFinish=false;T.stopRecording();await new Promise(resolve=>setImmediate(resolve));releaseFinish();await new Promise(resolve=>setImmediate(resolve));await new Promise(resolve=>setImmediate(resolve));assert.equal(T.state.recording,null);
+ const html=fs.readFileSync("index.html","utf8");assert(!html.includes('id="finishRecordingConfirmation"'));assert(!html.includes('id="confirmFinishRecording"'));assert(source.includes('$("finishRecording").onclick=stopRecording'));
+ console.log("Passed: one-tap active/paused/auto-saving browser and native finish, duplicate-tap protection, native save retry, initial timer and cancellation preserving older recordings.");
 })().catch(e=>{console.error(e);process.exit(1)});

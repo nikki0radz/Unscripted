@@ -219,14 +219,10 @@ html,body{font-family:var(--reading-font);font-size:var(--reading-size)}button,i
 @media(prefers-reduced-motion:reduce){.ui-spinner,.is-loading::before,.is-working .entry-action-icon svg{animation:none!important;border-style:dashed}}
 #transcriptionProgress>div{position:relative;padding-left:30px}.transcription-spinner{position:absolute;left:0;top:50%;margin-top:-10px}
 
-/* Chosen recording layout: pause remains separate from confirmed finishing. */
+/* Keep pause and the single-tap finish action clearly separated. */
 .recorder-sheet .record-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
 .finish-recording-section{margin-top:6px;padding-top:24px;border-top:1px solid var(--line)}
 .finish-recording-section>#finishRecording{width:100%}
-.finish-recording-confirmation p{margin:0 0 16px;color:var(--text)}
-.finish-recording-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
-.recorder-sheet .finish-recording-actions button{width:100%;min-width:0;min-height:60px;padding:12px 8px;white-space:normal;text-align:center;font-size:calc(14px * var(--text-scale,1))}
-#finishRecording[hidden],#finishRecordingConfirmation[hidden]{display:none!important}
 .entry-action-row .button-soft{display:grid!important;grid-template-rows:26px minmax(36px,auto);align-content:center;align-items:center!important;justify-items:center;row-gap:9px}
 .entry-action-row .entry-action-icon{width:26px;height:26px;line-height:0;align-self:center}
 .entry-action-icon svg{display:block;width:23px;height:23px;overflow:visible}

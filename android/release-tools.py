@@ -49,14 +49,16 @@ def validate(feed, apk, sdk):
 
 
 def prepare(number):
-    # Keep this offset stable. Every workflow run reserves a fresh code, including failures.
-    code = 13 + number
+    if number < 1:
+        raise ValueError('Workflow run number must be positive')
     current = json.loads((ROOT / 'app-update.json').read_text())
-    if code <= current['versionCode']:
-        raise ValueError('Build number is not newer than stable; review the numbering offset')
-    version = f'1.0.{code - 1}'
     manifest = ROOT / 'android/AndroidManifest.xml'
     source = manifest.read_text()
+    # Local releases may be newer than the stable feed. Always allocate above
+    # both, while every workflow run (including failures) reserves a fresh code.
+    installed_baseline = int(re.search(r'android:versionCode="(\d+)"', source).group(1))
+    code = max(13, current['versionCode'], installed_baseline) + number
+    version = f'1.0.{code - 1}'
     source = re.sub(r'android:versionCode="[^"]+"', f'android:versionCode="{code}"', source)
     source = re.sub(r'android:versionName="[^"]+"', f'android:versionName="{version}"', source)
     manifest.write_text(source)
