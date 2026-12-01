@@ -1,5 +1,5 @@
 {
-  "request": "2026-12-01-one-tap-and-current-design",
+  "request": "2026-12-01-one-tap-and-current-design-private-signing",
   "purpose": "Build a signed test APK with the current approved web design, individual recording export and one-tap Finish & save.",
   "publishStable": false
 }

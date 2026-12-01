@@ -41,6 +41,15 @@ change to that file triggers this route; ordinary source edits do not build APKs
 It runs the same checks and signing steps as the manual test action and cannot
 publish a stable update. Never put credentials in the request file.
 
+If the two signing secrets are absent, the workflow still compiles the checked
+source and uploads an **unsigned** APK plus `build-source.json` for seven days.
+That artifact cannot be installed as an update yet. Recover the original private
+signing backup, verify the artifact checksum/source revision, sign those exact
+bytes privately with the original key, and verify the package, version and
+certificate before delivering a test APK. Never upload signing material into
+source or build artifacts. This fallback does not create a stable update or a
+candidate eligible for the automatic promotion action.
+
 Open [the release action](https://github.com/nikki0radz/Unscripted/actions/workflows/release.yml)
 → Run workflow → branch **main**, action **test**. Add a short description of what
 to try. Leave candidate blank.

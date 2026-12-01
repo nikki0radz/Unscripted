@@ -39,11 +39,17 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Check signing setup
+        id: signing
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          test -n "$KEYSTORE" && test -n "$PASSWORD" || { echo 'Set the two Android signing secrets described in android/RELEASE-WORKFLOW.md.'; exit 1; }
+          if test -n "$KEYSTORE" && test -n "$PASSWORD"; then
+            echo 'configured=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'configured=false' >> "$GITHUB_OUTPUT"
+            echo 'Signing secrets are not configured. The checked unsigned build will be available for private signing with the existing key.' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Allocate version automatically
         id: version
         env:
@@ -57,6 +63,7 @@ jobs:
       - name: Build once
         run: python3 android/build.py --sdk-tools "$ANDROID_HOME/build-tools/35.0.0" --android-jar "$ANDROID_HOME/platforms/android-35/android.jar" --out "$RUNNER_TEMP/apk"
       - name: Sign and verify the candidate
+        if: steps.signing.outputs.configured == 'true'
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -72,6 +79,7 @@ jobs:
           python3 android/write-release.py "$APK" --output "$RUNNER_TEMP/apk/candidate-update.json" --notes "$NOTES"
           python3 android/release-tools.py verify "$APK" "$RUNNER_TEMP/apk/candidate-update.json" "$ANDROID_HOME/build-tools/35.0.0"
       - name: Share test download without changing stable updates
+        if: steps.signing.outputs.configured == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
@@ -81,6 +89,30 @@ jobs:
           printf 'Test APK — install over the existing app; do not uninstall.\n\n%s\n\nThis candidate is excluded from the stable update feed.\n' "$NOTES" > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" "$RUNNER_TEMP/apk/Unscripted-$VERSION.apk" "$RUNNER_TEMP/apk/candidate-update.json" --target "$GITHUB_SHA" --title "Unscripted $VERSION — test APK" --prerelease --latest=false --notes-file "$RUNNER_TEMP/notes.md"
           printf '[Download test APK](https://github.com/%s/releases/download/v%s/Unscripted-%s.apk)\n' "$GITHUB_REPOSITORY" "$VERSION" "$VERSION" >> "$GITHUB_STEP_SUMMARY"
+      - name: Record unsigned build provenance
+        if: steps.signing.outputs.configured != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          folder = Path(os.environ['RUNNER_TEMP']) / 'apk'
+          apk = folder / ('Unscripted-' + os.environ['VERSION'] + '-unsigned.apk')
+          record = dict(sourceCommit=os.environ['GITHUB_SHA'], runId=os.environ['GITHUB_RUN_ID'],
+                        sha256=hashlib.sha256(apk.read_bytes()).hexdigest(), signed=False)
+          (folder / 'build-source.json').write_text(json.dumps(record, indent=2) + '\n')
+          PY
+      - name: Keep checked unsigned APK for private signing
+        if: steps.signing.outputs.configured != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Unscripted-${{ steps.version.outputs.version }}-unsigned
+          path: |
+            ${{ runner.temp }}/apk/Unscripted-${{ steps.version.outputs.version }}-unsigned.apk
+            ${{ runner.temp }}/apk/build-source.json
+          retention-days: 7
+          if-no-files-found: error
   publish:
     if: inputs.action == 'publish' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
