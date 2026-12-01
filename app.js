@@ -227,7 +227,14 @@
       details.append(make("summary","",hasAudio?"View full transcript":"View written answer"));
       const body=make("p","transcript-body",text||"Transcript not ready yet.");details.append(body);
       if(part.reflectionAnswer||part.interviewQuestion){const edit=make("button","text-action","Edit transcript");edit.type="button";edit.onclick=()=>openEditor("Edit answer transcript",part.answer||"",async value=>{if(!value.trim())return;const fresh=await transaction("entries","readonly",store=>store.get(entry.id));const saved=fresh?.parts.find(p=>p.id===part.id);if(!saved)throw Error("This answer no longer exists.");saved.answer=value;saved.answerEdited=true;saved.text=(part.interviewQuestion?"Interview question: ":"Reflection question: ")+part.question+"\nYour answer: "+value;saved.summary="";saved.bulletPoints=[];await saveEntry(fresh);await refreshEntries();renderEntry();processEntry(entry.id);});details.append(edit);}
-      card.append(details);if((part.clips||[]).some(c=>!c.transcript&&!c.transcriptionComplete))card.append(make("p","tiny","Some audio is awaiting transcription."));target.append(card);
+      card.append(details);
+      if(hasAudio){
+        const exportButton=make("button","text-action","↓ Export recording");exportButton.type="button";
+        exportButton.setAttribute("aria-label","Export "+label+" to another Unscripted app");
+        exportButton.onclick=async()=>{exportButton.disabled=true;exportButton.textContent="Preparing recording…";try{await exportRecording(entry.id,part.id);}finally{exportButton.disabled=false;exportButton.textContent="↓ Export recording";}};
+        card.append(exportButton);
+      }
+      if((part.clips||[]).some(c=>!c.transcript&&!c.transcriptionComplete))card.append(make("p","tiny","Some audio is awaiting transcription."));target.append(card);
     }
     if(!target.children.length)target.append(make("p","tiny","No recordings yet."));
   }
@@ -853,6 +860,38 @@
   }
   async function deleteEntry() { const entry = currentEntry(); if (!entry || !await window.UnscriptedConfirm("Delete this entry and all its audio? This cannot be undone. Older cloud backups may still contain it.",{title:"Delete this entry?",confirmLabel:"Delete entry",danger:true})) return; try { for (const clip of allClips(entry)) await deleteAudio(clip.id); await transaction("entries", "readwrite", (s) => s.delete(entry.id)); await refreshEntries(); window.dispatchEvent(new Event("unscripted-change")); switchView("home"); showToast("Entry deleted. Older cloud backups may still contain this entry."); } catch (error) { showToast("Delete failed: " + error.message); } }
   function blobToDataURL(blob) { return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(blob); }); }
+  async function exportRecording(entryId, partId) {
+    try {
+      if(state.recording||state.processing.size)throw Error("Finish recording and processing before exporting.");
+      await refreshEntries();
+      const source=state.entries.find(entry=>entry.id===entryId),original=source?.parts.find(part=>part.id===partId);
+      if(!original?.clips?.length)throw Error("This recording is no longer available.");
+      const part=JSON.parse(JSON.stringify(original)),audios=[];
+      part.id=uid();
+      // The transfer is a standalone copy. No references back to the old diary.
+      delete part.parentQuestionId;delete part.sourceIds;
+      for(const clip of part.clips){
+        const blob=await getAudio(clip.id);
+        if(!blob?.size)throw Error("An audio clip is missing or empty. Keep the original diary until all clips are recovered.");
+        clip.id=uid();audios.push({id:clip.id,content:await blobToDataURL(blob)});
+      }
+      const singlePart=source.parts.length===1;
+      const entry={id:uid(),title:source.title,createdAt:part.createdAt||source.createdAt,updatedAt:source.updatedAt,
+        summary:singlePart?source.summary:(part.summary||""),bulletPoints:singlePart?source.bulletPoints:(part.bulletPoints||[]),
+        tags:source.tags||[],parts:[part],aiError:""};
+      if(singlePart){entry.titleEdited=source.titleEdited;entry.summaryEdited=source.summaryEdited;}
+      // v1 is already supported by the installed Android app. Deliberately omit
+      // profiles/settings, and give the entry and every audio clip fresh IDs.
+      const data={app:"unscripted",version:1,exportedAt:new Date().toISOString(),entries:[entry],audios};
+      const text=JSON.stringify(data),name="unscripted-recording-"+new Date(part.createdAt||source.createdAt).toISOString().slice(0,10)+".json";
+      if(window.UnscriptedNative)window.UnscriptedNative.exportBackup(text,name);
+      else{
+        const url=URL.createObjectURL(new Blob([text],{type:"application/json"})),link=document.createElement("a");
+        link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+      }
+      showToast("Recording ready. In your other app, choose Settings → Restore from a file. Existing notes will stay.");return true;
+    }catch(error){showToast("Could not export recording: "+error.message);return false;}
+  }
   async function exportBackup() {
     const button = $("exportBackup"); button.disabled = true; button.textContent = "Preparing backup...";
     try {

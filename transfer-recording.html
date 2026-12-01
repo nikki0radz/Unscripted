@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Move one recording · Unscripted</title>
+<style>
+  :root{color-scheme:dark;font-family:system-ui,sans-serif;background:#151719;color:#edece8}
+  *{box-sizing:border-box}body{max-width:620px;margin:0 auto;padding:38px 22px 70px;line-height:1.6}
+  .brand{color:#b8d2ab;letter-spacing:.15em;font-size:12px}h1{font-family:Georgia,serif;font-weight:400;line-height:1.2;font-size:34px}
+  p,li{color:#c7c8c3}li{margin:12px 0}ol{padding-left:22px}.panel{padding:20px;border:1px solid #41463e;border-radius:18px;background:#202321;margin:24px 0}
+  label{display:block;margin-bottom:12px;font-weight:600}input{width:100%;font:inherit}input::file-selector-button,button{font:inherit;padding:12px 16px;border:0;border-radius:12px;background:#b8d2ab;color:#182017;cursor:pointer}
+  button{display:block;width:100%;text-align:left;margin:12px 0}button strong,button small{display:block}button small{margin-top:4px;color:#34472f}button:focus-visible,input:focus-visible{outline:3px solid #e3c99c;outline-offset:4px}button:disabled{opacity:.6}
+  #status{color:#e3c99c}a{color:#b8d2ab}.small{font-size:13px}.recording{margin-top:20px}h2{font-size:19px}
+</style>
+<body>
+<div class="brand">UNSCRIPTED</div>
+<h1>Move just one recording.</h1>
+<p>Your newer notes stay where they are. This page creates a separate file containing only the recording you choose.</p>
+<ol>
+  <li>In the <strong>old web app</strong>, open Settings → Save a backup file. Exporting leaves everything in place.</li>
+  <li>Choose that file below, then tap the recording you want to move.</li>
+  <li>In the <strong>Android app</strong>, open Settings → Restore from a file and select the new <strong>unscripted-recording-…json</strong> file.</li>
+</ol>
+<div class="panel">
+  <label for="backup">Choose the old web app’s backup</label>
+  <input id="backup" type="file" accept=".json,application/json">
+  <p id="status" role="status" aria-live="polite"></p>
+  <div id="recordings"></div>
+</div>
+<p class="small">Your backup is read on this device. This page does not upload it or call AI. The downloaded file contains the original audio and saved transcript, with new IDs so existing notes cannot be replaced. Import it once to avoid making extra copies.</p>
+<p class="small">Check that the full recording plays in the Android app before deleting the old web app. Keep the exported file private.</p>
+<script>
+  'use strict';
+  function recordingTransfer(data, entryId, partId) {
+    if(data?.app!=='unscripted'||data.version!==1||!Array.isArray(data.entries)||!Array.isArray(data.audios))throw Error('Choose an Unscripted JSON backup file.');
+    const source=data.entries.find(e=>e.id===entryId),original=source?.parts?.find(p=>p.id===partId);
+    if(!original?.clips?.length)throw Error('This recording has no saved audio.');
+    const part=JSON.parse(JSON.stringify(original)),audioById=new Map(data.audios.map(row=>[row.id,row])),audios=[];
+    const uid=()=>crypto.randomUUID();part.id=uid();delete part.parentQuestionId;delete part.sourceIds;
+    for(const clip of part.clips){
+      const row=audioById.get(clip.id);
+      if(typeof row?.content!=='string'||!/^data:[^\r\n]*;base64,[a-z0-9+/]+={0,2}$/i.test(row.content))throw Error('An audio clip is missing or unreadable. Keep the old app and export again.');
+      clip.id=uid();audios.push({id:clip.id,content:row.content});
+    }
+    const single=source.parts.length===1;
+    const entry={id:uid(),title:source.title,createdAt:part.createdAt||source.createdAt,updatedAt:source.updatedAt,summary:single?source.summary:(part.summary||''),bulletPoints:single?source.bulletPoints:(part.bulletPoints||[]),tags:source.tags||[],parts:[part],aiError:''};
+    if(single){entry.titleEdited=source.titleEdited;entry.summaryEdited=source.summaryEdited;}
+    return {app:'unscripted',version:1,exportedAt:new Date().toISOString(),entries:[entry],audios};
+  }
+  const input=document.getElementById('backup'),status=document.getElementById('status'),list=document.getElementById('recordings');
+  let revision=0;
+  input.onchange=async()=>{
+    const current=++revision;list.replaceChildren();const file=input.files[0];if(!file)return;status.textContent='Reading your backup…';
+    try{
+      const data=JSON.parse(await file.text());if(current!==revision)return;
+      if(data?.app!=='unscripted'||data.version!==1||!Array.isArray(data.entries)||!Array.isArray(data.audios))throw Error('Choose an Unscripted JSON backup file.');
+      let count=0;
+      for(const entry of data.entries)for(const part of entry.parts||[]){
+        if(!part.clips?.length)continue;count++;
+        const button=document.createElement('button'),title=document.createElement('strong'),detail=document.createElement('small');button.type='button';
+        title.textContent=entry.title||'Untitled recording';
+        const date=new Date(part.createdAt||entry.createdAt),minutes=Math.round(part.clips.reduce((sum,c)=>sum+(c.duration||0),0)/60000);
+        detail.textContent=date.toLocaleString()+' · '+minutes+' min · Download this recording';button.append(title,detail);
+        button.onclick=()=>{
+          button.disabled=true;
+          try{
+            const transfer=recordingTransfer(data,entry.id,part.id),name='unscripted-recording-'+date.toISOString().slice(0,10)+'.json';
+            const url=URL.createObjectURL(new Blob([JSON.stringify(transfer)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+            status.textContent='Recording file ready. Import '+name+' in your Android app. Your other entries and settings will stay.';
+          }catch(error){status.textContent=error.message;}finally{button.disabled=false;}
+        };
+        list.append(button);
+      }
+      status.textContent=count?'Choose the recording to download ('+count+' found).':'No recordings were found in this backup.';
+    }catch(error){if(current===revision){list.replaceChildren();status.textContent=error.message;}}
+  };
+</script>
+</body>
+</html>

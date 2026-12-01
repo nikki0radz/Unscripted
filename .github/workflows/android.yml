@@ -34,5 +34,6 @@ jobs:
       - run: node tests/summary-corrections.cjs
       - run: node tests/recording-player.cjs
       - run: node tests/backup-import.cjs
+      - run: node tests/recording-export.cjs
       - run: node tests/cloud-backup.cjs
       - run: python3 tests/release-pipeline.py
