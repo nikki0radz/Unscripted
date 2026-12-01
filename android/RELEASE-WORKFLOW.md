@@ -34,6 +34,13 @@ the update-feed commit. Pages must retain its existing main-branch/root deployme
 
 ## Get a test APK
 
+When working through the connected GitHub tools, change
+`android/test-build-request.json` on **main** to request a test build without
+browser sign-in. Include a new request identifier and a short purpose. Only a
+change to that file triggers this route; ordinary source edits do not build APKs.
+It runs the same checks and signing steps as the manual test action and cannot
+publish a stable update. Never put credentials in the request file.
+
 Open [the release action](https://github.com/nikki0radz/Unscripted/actions/workflows/release.yml)
 → Run workflow → branch **main**, action **test**. Add a short description of what
 to try. Leave candidate blank.
@@ -71,7 +78,8 @@ the candidate feed records the installed version. Existing releases remain avail
 
 ## Validation and limits
 
-Pushes and PRs run lightweight checks; only an explicit test request compiles an APK.
+Pushes and PRs run lightweight checks; an explicit request-file change or manual
+test action compiles an APK.
 Test builds rerun checks on their exact source revision before signing. Promotion
 does not rerun application tests against a different revision: it checks the signed,
 already-tested candidate. Automated checks cannot validate Samsung notification UI,

@@ -1,5 +1,8 @@
 name: Test APK or publish tested APK
 on:
+  push:
+    branches: [main]
+    paths: ['android/test-build-request.json']
   workflow_dispatch:
     inputs:
       action:
@@ -21,7 +24,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   checks:
-    if: inputs.action == 'test' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.action == 'test')
     uses: ./.github/workflows/android.yml
   test-apk:
     needs: checks
@@ -58,7 +61,7 @@ jobs:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           VERSION: ${{ steps.version.outputs.version }}
-          NOTES: ${{ inputs.notes }}
+          NOTES: ${{ inputs.notes || 'Latest approved design, individual recording export and one-tap Finish & save.' }}
         run: |
           set -euo pipefail
           umask 077
@@ -72,7 +75,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
-          NOTES: ${{ inputs.notes }}
+          NOTES: ${{ inputs.notes || 'Latest approved design, individual recording export and one-tap Finish & save.' }}
         run: |
           set -euo pipefail
           printf 'Test APK — install over the existing app; do not uninstall.\n\n%s\n\nThis candidate is excluded from the stable update feed.\n' "$NOTES" > "$RUNNER_TEMP/notes.md"
