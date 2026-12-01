@@ -50,6 +50,12 @@ certificate before delivering a test APK. Never upload signing material into
 source or build artifacts. This fallback does not create a stable update or a
 candidate eligible for the automatic promotion action.
 
+The original private recovery archive is named
+`Unscripted-Android-signing-backup.zip`. It was retained with the user's files and
+successfully recovered for 1.0.28. Its certificate matched the original app.
+Check for that existing archive before asking for account sign-in or a new key;
+never commit its contents or include it in public artifacts.
+
 Open [the release action](https://github.com/nikki0radz/Unscripted/actions/workflows/release.yml)
 → Run workflow → branch **main**, action **test**. Add a short description of what
 to try. Leave candidate blank.

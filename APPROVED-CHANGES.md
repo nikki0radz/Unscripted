@@ -1,5 +1,19 @@
 # Approved changes audit — 1.0.18
 
+## Signed test APK — 1 December 2026 (1.0.28, version code 29)
+
+- Includes all current installed design/layout defaults, individual recording
+  export, and the requested single-tap Finish & save behavior.
+- Built by the checked GitHub workflow, run `46666970000`, from source commit
+  `43f1df673657012b6452ad029d676475dcdbce11`, then signed privately using the
+  original recovered key. No local rebuild or new signing identity was used.
+- All 34 packaged root app assets matched source byte-for-byte. Package,
+  version, ZIP alignment and the original signing certificate were verified.
+- Signed APK SHA-256:
+  `dccd8cea8ad5c64a68da344d997ecd85aa89b47779d253733ae0e7dfbd0ad711`.
+- Delivered as `Unscripted-1.0.28.apk` for installation over the existing app.
+  The stable update feed remains unchanged pending phone testing.
+
 Reviewed against this design/release conversation on 2 November 2026.
 
 | Approved request | Installed implementation | Status |
